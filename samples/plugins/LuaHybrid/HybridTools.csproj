@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>HybridTools</AssemblyName>
+    <RootNamespace>HD2Mimnt.Samples.LuaHybrid.Tools</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="HD2Mimnt.PluginSDK" Version="$(PluginSdkVersion)" ExcludeAssets="runtime" />
+    <None Update="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="main.lua" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>ThemeShowcase</AssemblyName>
+    <RootNamespace>HD2Mimnt.Samples.ThemeShowcase</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="HD2Mimnt.PluginSDK" Version="$(PluginSdkVersion)" ExcludeAssets="runtime" />
+    <None Update="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

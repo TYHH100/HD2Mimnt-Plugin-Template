@@ -1,0 +1,11 @@
+{
+  "id": "com.example.myplugin",
+  "name": "My Plugin",
+  "version": "1.0.0",
+  "apiVersion": "1.5.0",
+  "assembly": "MyPlugin.dll",
+  "entryType": "MyPlugin.MyPlugin",
+  "commands": [
+    { "name": "hello", "displayName": "Say hello" }
+  ]
+}

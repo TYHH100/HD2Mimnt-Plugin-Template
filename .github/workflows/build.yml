@@ -1,0 +1,88 @@
+name: Build template and samples
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: template-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - name: Checkout template repository
+        uses: actions/checkout@v4
+
+      - name: Checkout manager SDK source
+        uses: actions/checkout@v4
+        with:
+          repository: TYHH100/HD2Mimnt
+          ref: dev
+          path: .manager
+          persist-credentials: false
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build local PluginSDK package
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content .manager/Directory.Build.props -Raw)
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "Cannot read manager version" }
+          Add-Content -Path $env:GITHUB_ENV -Value "PLUGIN_SDK_VERSION=$version"
+          New-Item -ItemType Directory -Force DotNet/packages | Out-Null
+          dotnet pack .manager/src/HD2Mimnt.PluginSDK/HD2Mimnt.PluginSDK.csproj -c Release "-p:Version=$version" --output DotNet/packages
+          if ($LASTEXITCODE -ne 0) { throw "PluginSDK pack failed" }
+
+      - name: Build DotNet template
+        shell: pwsh
+        run: |
+          dotnet build DotNet/MyPlugin.csproj -c Release "-p:PluginSdkVersion=$env:PLUGIN_SDK_VERSION" -p:TargetFrameworks=net48
+          if ($LASTEXITCODE -ne 0) { throw "net48 template build failed" }
+          dotnet build DotNet/MyPlugin.csproj -c Release "-p:PluginSdkVersion=$env:PLUGIN_SDK_VERSION" -p:TargetFrameworks=net10.0
+          if ($LASTEXITCODE -ne 0) { throw "net10.0 template build failed" }
+
+      - name: Build samples
+        shell: pwsh
+        run: |
+          $projects = Get-ChildItem samples/plugins -Recurse -Filter *.csproj
+          foreach ($project in $projects) {
+            dotnet build $project.FullName -c Release "-p:PluginSdkVersion=$env:PLUGIN_SDK_VERSION"
+            if ($LASTEXITCODE -ne 0) { throw "Sample build failed: $($project.FullName)" }
+          }
+
+      - name: Run template tests
+        shell: pwsh
+        run: |
+          dotnet test tests/HD2Mimnt.PluginTemplate.Tests/HD2Mimnt.PluginTemplate.Tests.csproj -c Release "-p:PluginSdkVersion=$env:PLUGIN_SDK_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "Template tests failed" }
+
+      - name: Verify package script
+        shell: pwsh
+        run: |
+          $zipPath = Join-Path $env:RUNNER_TEMP "MyPlugin.zip"
+          pwsh -NoProfile -File DotNet/pack.ps1 -PluginSdkVersion $env:PLUGIN_SDK_VERSION -OutputPath $zipPath
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($required in @("manifest.json", "net10.0/MyPlugin.dll", "net48/MyPlugin.dll")) {
+              if ($names -notcontains $required) { throw "Package missing $required" }
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
