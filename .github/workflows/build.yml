@@ -47,6 +47,20 @@ jobs:
           dotnet pack .manager/src/HD2Mimnt.PluginSDK/HD2Mimnt.PluginSDK.csproj -c Release "-p:Version=$version" --output DotNet/packages
           if ($LASTEXITCODE -ne 0) { throw "PluginSDK pack failed" }
 
+          $package = Get-ChildItem DotNet/packages -Filter "HD2Mimnt.PluginSDK.$version.nupkg" | Select-Object -First 1
+          if (-not $package) { throw "PluginSDK package not found" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try {
+            $names = @($archive.Entries | ForEach-Object FullName)
+            foreach ($required in @("lib/net10.0/HD2Mimnt.PluginSDK.dll", "lib/net48/HD2Mimnt.PluginSDK.dll")) {
+              if ($names -notcontains $required) { throw "PluginSDK package missing $required" }
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
+
       - name: Build DotNet template
         shell: pwsh
         run: |
